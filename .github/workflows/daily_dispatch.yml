@@ -2,8 +2,8 @@ name: 🕵️‍♂️ MarketSherlock Weekly Intelligence Cockpit
 
 on:
   schedule:
-    # 01:00 UTC = 08:00 AM Bangkok Time (Runs Mon-Fri; executes on Monday 08:00 AM or next business day if holiday)
-    - cron: '0 1 * * 1-5'
+    # 23:45 UTC Sun-Thu = 06:45 AM Bangkok Time Mon-Fri (offset from top-of-hour queue spike so delivery lands near 08:00 AM BKK; skips holidays automatically)
+    - cron: '45 23 * * 0-4'
   workflow_dispatch:
     inputs:
       force:
@@ -21,6 +21,8 @@ jobs:
   investigate_and_publish:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      TZ: 'Asia/Bangkok'
 
     steps:
       - name: 📥 Checkout repository

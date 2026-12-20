@@ -22,12 +22,14 @@ def build_investigation_prompt(
     # Format Thai news articles
     thai_news_text = ""
     for idx, item in enumerate(raw_news.get("thai_articles", []), 1):
-        thai_news_text += f"{idx}. [{item['source']}] {item['title']}\n   URL: {item['link']}\n"
+        d = item.get("pub_iso") or item.get("pub_date", "")
+        thai_news_text += f"{idx}. [{d}] [{item['source']}] {item['title']}\n   URL: {item['link']}\n"
         
     # Format Global news articles
     global_news_text = ""
     for idx, item in enumerate(raw_news.get("global_articles", []), 1):
-        global_news_text += f"{idx}. [{item['source']}] {item['title']}\n   URL: {item['link']}\n"
+        d = item.get("pub_iso") or item.get("pub_date", "")
+        global_news_text += f"{idx}. [{d}] [{item['source']}] {item['title']}\n   URL: {item['link']}\n"
 
     prompt = f"""คุณคือหัวหน้านักยุทธศาสตร์และนักวิเคราะห์ภาพใหญ่ (Macro & Weekly Candlestick Strategist) แห่ง 'MarketSherlock Weekly Cockpit'
 ภารกิจ: สรุปภาพรวมและวิเคราะห์พลวัตการลงทุนรอบ 1 สัปดาห์ที่ผ่านมา (1-Week Retrospective) และวางหมากยุทธศาสตร์แท่งเทียนสัปดาห์ใหม่ สำหรับวันที่ {thai_date}
@@ -44,6 +46,12 @@ def build_investigation_prompt(
 
 [ข่าวตลาดโลก & เศรษฐกิจมหภาค (Fed, Wall Street, บอนด์ยีลด์, น้ำมัน, ทองคำ)]
 {global_news_text}
+
+กติกาสำคัญ (ต้องปฏิบัติตามอย่างเคร่งครัด):
+1. `main_stories` ต้องมี **ครบ 3 ประเด็นสำคัญที่ไม่ซ้ำกัน** (3 รายการเท่านั้น — ห้ามส่ง 1 หรือ 2 รายการ) โดยผสมผสานข่าวไทยและข่าวโลก/สินค้าโภคภัณฑ์ที่เกิดขึ้นจริงในรอบ 7 วันล่าสุด
+2. ห้ามนำหัวข้อที่ซ้ำกับประวัติสัปดาห์ก่อนหน้ามาเป็นประเด็นหลักซ้ำ ๆ เว้นแต่มีข่าวใหม่ที่มีวันที่อยู่ในรอบ 7 วันล่าสุดและมีความคืบหน้าที่แตกต่างชัดเจน
+3. `market_briefs` ให้มี 3–4 รายการ และ `watchlist` ให้มี 3 รายการสำหรับสัปดาห์ใหม่นี้
+4. ใช้ `source_url` และ `source_name` จากรายการข่าวข้างต้นเท่านั้น ห้ามแต่ง URL เอง
 
 ตอบกลับเป็น JSON เท่านั้น (Strict JSON) ตามโครงสร้างนี้:
 {{
@@ -68,11 +76,31 @@ def build_investigation_prompt(
   "main_stories": [
     {{
       "threat_level": 5,
-      "title": "พาดหัวประเด็นใหญ่ประจำสัปดาห์ (1W Major Theme)",
+      "title": "ประเด็นที่ 1 (เช่น ข่าวไทย/นโยบายตลาดทุนที่เกิดขึ้นในรอบ 7 วันนี้)",
       "tldr": "สรุปหมัดเด็ด 1 สัปดาห์ที่ผ่านมาเกิดอะไรขึ้น 1 ประโยคสั้นๆ",
       "summary": "เนื้อหาเจาะลึกสิ่งที่เกิดขึ้นรอบ 7 วันที่ผ่านมา และความสำคัญเชิงโครงสร้าง 2-3 ประโยค",
       "takeaway": "Actionable Takeaway สำหรับการวางแผนแท่งเทียนสัปดาห์ใหม่",
-      "continuity": "พัฒนาการสำคัญเมื่อเทียบกับสัปดาห์ก่อนหน้า",
+      "continuity": "พัฒนาการสำคัญเมื่อเทียบกับสัปดาห์ก่อนหน้า (หรือ 'ประเด็นใหม่ประจำสัปดาห์')",
+      "source_name": "ชื่อแหล่งข่าวที่น่าเชื่อถือ",
+      "source_url": "URL ข่าวจริงจากรายการข้างต้น"
+    }},
+    {{
+      "threat_level": 4,
+      "title": "ประเด็นที่ 2 (เช่น เศรษฐกิจมหภาคโลก/Fed/Wall Street ในรอบ 7 วันนี้)",
+      "tldr": "สรุปหมัดเด็ด 1 ประโยคสั้นๆ",
+      "summary": "เนื้อหาเจาะลึก 2-3 ประโยค",
+      "takeaway": "Actionable Takeaway สำหรับแท่งเทียนสัปดาห์ใหม่",
+      "continuity": "พัฒนาการสำคัญเมื่อเทียบกับสัปดาห์ก่อนหน้า (หรือ 'ประเด็นใหม่ประจำสัปดาห์')",
+      "source_name": "ชื่อแหล่งข่าวที่น่าเชื่อถือ",
+      "source_url": "URL ข่าวจริงจากรายการข้างต้น"
+    }},
+    {{
+      "threat_level": 4,
+      "title": "ประเด็นที่ 3 (เช่น ค่าเงิน/บอนด์ยีลด์/ทองคำ/น้ำมัน หรือ Sector เด่นในรอบ 7 วันนี้)",
+      "tldr": "สรุปหมัดเด็ด 1 ประโยคสั้นๆ",
+      "summary": "เนื้อหาเจาะลึก 2-3 ประโยค",
+      "takeaway": "Actionable Takeaway สำหรับแท่งเทียนสัปดาห์ใหม่",
+      "continuity": "พัฒนาการสำคัญเมื่อเทียบกับสัปดาห์ก่อนหน้า (หรือ 'ประเด็นใหม่ประจำสัปดาห์')",
       "source_name": "ชื่อแหล่งข่าวที่น่าเชื่อถือ",
       "source_url": "URL ข่าวจริงจากรายการข้างต้น"
     }}
@@ -158,7 +186,12 @@ def run_investigation(
                 )
             raw_text = response.text
             parsed_data = extract_json_from_response(raw_text)
-            print(f"[AIInvestigator] Successfully generated analysis using {model_name}")
+            stories = parsed_data.get("main_stories")
+            if not isinstance(stories, list) or len(stories) == 0:
+                raise ValueError("Model returned empty main_stories")
+            if len(stories) < 3:
+                print(f"[AIInvestigator] ⚠️ Warning: {model_name} returned {len(stories)} main_stories (expected 3).")
+            print(f"[AIInvestigator] Successfully generated analysis using {model_name} ({len(stories)} stories)")
             return parsed_data
         except Exception as e:
             print(f"[AIInvestigator] Model {model_name} encountered issue: {e}")

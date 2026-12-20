@@ -5,12 +5,41 @@ from typing import Dict, Any, List
 import yfinance as yf
 from src.config import MARKET_TICKERS
 
+def _aggregate_intraday_to_daily(t: yf.Ticker) -> Any:
+    """Fallback for symbols like ^SET.BK where Yahoo daily history returns only 1 row."""
+    intraday = t.history(period="1mo", interval="1h")
+    if intraday.empty:
+        return intraday
+    intraday = intraday.dropna(subset=["Close"])
+    if intraday.empty:
+        return intraday
+    daily = intraday.groupby(intraday.index.date).agg({
+        "Open": "first",
+        "High": "max",
+        "Low": "min",
+        "Close": "last",
+    })
+    return daily
+
+
 def fetch_weekly_ticker(name: str, symbol: str) -> Dict[str, Any]:
     """Fetch 1-Week candlestick performance and 1W High/Low range."""
     try:
         t = yf.Ticker(symbol)
         # Fetch 1 month of daily data to compute rolling 5 trading days (1 full week)
         hist = t.history(period="1mo")
+        if hist.empty or len(hist["Close"].dropna()) < 6:
+            # Yahoo Finance occasionally truncates daily history (e.g. ^SET.BK returns 1 row);
+            # reconstruct real daily OHLC bars from 1h intraday data when available.
+            daily_from_1h = _aggregate_intraday_to_daily(t)
+            if not daily_from_1h.empty and len(daily_from_1h["Close"].dropna()) >= 2:
+                # Preserve exact official daily close for the latest date if present
+                if not hist.empty and not hist["Close"].dropna().empty:
+                    latest_hist_date = hist.index[-1].date()
+                    if latest_hist_date in daily_from_1h.index:
+                        daily_from_1h.loc[latest_hist_date, "Close"] = float(hist["Close"].dropna().iloc[-1])
+                hist = daily_from_1h
+
         if hist.empty:
             last_price = float(t.fast_info.get("last_price") or 0)
             if last_price == 0:
