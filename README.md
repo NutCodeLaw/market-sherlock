@@ -107,7 +107,7 @@
 
 ## 🏛️ สถาปัตยกรรมระบบ (Architecture)
 1. **Market Fetcher (`src/market_fetcher.py`)**: ดึงดัชนี SET, S&P 500, US 10Y Yield, Crude Oil, Gold, USD/THB ด้วย `yfinance` รอบ 1W Candlestick
-2. **AI Investigator (`src/ai_investigator.py`)**: ขับเคลื่อนด้วย Google Gemini 3.5 Flash-Lite (fallback 3.8/3.6 Flash) พร้อมวิเคราะห์ Sentiment, Bull/Bear Ratio, Asset Allocation และ Bento Threat Levels
+2. **AI Investigator (`src/ai_investigator.py`)**: ขับเคลื่อนด้วย Google Gemini 4 Hydrogen (Interactions API; fallback 3.8-flash / 3.5-flash-lite) พร้อมวิเคราะห์ Sentiment, Bull/Bear Ratio, Asset Allocation และ Bento Threat Levels
 3. **State & Holiday Guard (`src/state_manager.py`, `src/holiday_guard.py`)**: จดจำประเด็นสัปดาห์ก่อนหน้า ป้องกันการรายงานซ้ำ และตรวจสอบวันหยุดตลาดหลักทรัพย์ฯ (SET) เพื่อเลื่อนรันเป็นวันเปิดตลาดถัดไปอัตโนมัติ (Holiday Rollover)
 4. **Interactive Cockpit (`src/reporter.py`)**: สร้างหน้า Web Cockpit สไตล์ Bloomberg/Finviz พร้อมเข็มไมล์ Sentiment, กล่องสี Heatmap, Bento แฟ้มคดี, ชักเย่อกระทิงหมี, และระบบเสียงบรรยายภาษาไทย
 5. **Autonomous Cron (`.github/workflows/daily_dispatch.yml`)**: ทำงานบน GitHub Actions ฟรี 100% รันตรงเวลา **ทุกวันจันทร์–ศุกร์ 06:45 น. (23:45 UTC อา–พฤ)** พร้อมส่งสรุป Fast-Bite เข้า Telegram (ตั้งค่าผ่าน `TELEGRAM_CHAT_ID` secret)
