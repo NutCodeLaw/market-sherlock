@@ -116,7 +116,7 @@ def main():
         ]
         append_weekly_topics(current_week, iso_date, topics_to_save)
         
-        # Dispatch weekly briefing to dedicated Telegram room (-1003712039650)
+        # Dispatch weekly briefing to dedicated Telegram room (via TELEGRAM_CHAT_ID secret)
         send_telegram_briefing(payload)
         
         print("\n🎉 จัดทำยุทธศาสตร์ประจำสัปดาห์เสร็จสมบูรณ์เรียบร้อยแล้ว!")
