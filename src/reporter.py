@@ -1566,7 +1566,13 @@ def build_prerendered_html(data: Dict[str, Any], raw_markdown: str) -> str:
                 syncThemeUI();
             }};
             if (typeof document.startViewTransition === 'function') {{
-                document.startViewTransition(apply);
+                try {{
+                    const vt = document.startViewTransition(apply);
+                    if (vt && vt.ready) vt.ready.catch(() => {{}});
+                    if (vt && vt.finished) vt.finished.catch(() => {{}});
+                }} catch (e) {{
+                    apply();
+                }}
             }} else {{
                 apply();
             }}
