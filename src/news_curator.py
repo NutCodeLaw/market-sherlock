@@ -1,6 +1,8 @@
 """
 News Curator - Ingests fresh 7-day financial news from trusted RSS feeds
 """
+import time
+import urllib.error
 import urllib.request
 import urllib.parse
 import xml.etree.ElementTree as ET
@@ -13,7 +15,41 @@ HEADERS = {
 }
 
 MAX_ARTICLE_AGE_DAYS = 10
+RSS_REQUEST_DELAY_SEC = 0.6
+RSS_429_BACKOFF_SEC = 1.5
 LOW_SIGNAL_SOURCES = {"facebook", "tiktok", "instagram", "x", "twitter", "youtube"}
+TRUSTED_SOURCE_KEYWORDS = (
+    "bloomberg",
+    "reuters",
+    "financial times",
+    "wall street journal",
+    "wsj",
+    "infoquest",
+    "bangkok post",
+    "the standard",
+    "กรุงเทพธุรกิจ",
+    "krungthep",
+    "ธนาคารแห่งประเทศไทย",
+    "ตลาดหลักทรัพย์",
+    "ก.ล.ต.",
+    "สภาพัฒน์",
+    "boi",
+    "line today",
+    "prachachat",
+    "ประชาชาติ",
+    "kaohoon",
+    "ข่าวหุ้น",
+    "thunhoon",
+    "ทันหุ้น",
+    "cnbc",
+    "business times",
+)
+
+
+def _is_trusted_source(source_name: str) -> bool:
+    """Return True if source name matches a trusted financial news outlet keyword."""
+    norm = (source_name or "").strip().lower()
+    return any(k in norm for k in TRUSTED_SOURCE_KEYWORDS)
 
 
 def _parse_pub_date(pub_date: str) -> datetime:
@@ -43,8 +79,20 @@ def fetch_rss_feed(
         encoded_q = urllib.parse.quote(query)
         url = f"https://news.google.com/rss/search?q={encoded_q}&hl={lang}&gl={region}&ceid={region}:{lang}"
         req = urllib.request.Request(url, headers=HEADERS)
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            xml_data = resp.read()
+        xml_data = None
+        for attempt in range(2):
+            try:
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    xml_data = resp.read()
+                break
+            except urllib.error.HTTPError as http_err:
+                if http_err.code == 429 and attempt == 0:
+                    print(f"[NewsCurator] HTTP 429 on '{query}', retrying in {RSS_429_BACKOFF_SEC}s...")
+                    time.sleep(RSS_429_BACKOFF_SEC)
+                    continue
+                raise
+        if xml_data is None:
+            return []
 
         root = ET.fromstring(xml_data)
         items = root.findall(".//item")
@@ -67,21 +115,23 @@ def fetch_rss_feed(
                 continue
             seen_titles.add(norm_key)
 
-            is_low_signal = source_name.strip().lower() in LOW_SIGNAL_SOURCES
+            src_clean = source_name.strip()
+            is_low_signal = src_clean.lower() in LOW_SIGNAL_SOURCES
             articles.append({
                 "title": clean_title,
-                "source": source_name.strip(),
+                "source": src_clean,
                 "link": link.strip(),
                 "pub_date": pub_date.strip(),
                 "pub_iso": pub_dt.strftime("%Y-%m-%d"),
                 "_sort_ts": pub_dt.timestamp(),
                 "_low_signal": is_low_signal,
+                "_trusted": _is_trusted_source(src_clean),
             })
     except Exception as e:
         print(f"[NewsCurator] Error fetching query '{query}': {e}")
 
-    # Prefer non-social financial outlets, then newest articles first
-    articles.sort(key=lambda a: (not a["_low_signal"], a["_sort_ts"]), reverse=True)
+    # Prefer non-social financial outlets, trusted sources, then newest articles first
+    articles.sort(key=lambda a: (not a["_low_signal"], a["_trusted"], a["_sort_ts"]), reverse=True)
     cleaned = []
     for a in articles[:limit]:
         cleaned.append({
@@ -94,8 +144,8 @@ def fetch_rss_feed(
     return cleaned
 
 
-def _merge_dedup(groups: List[List[Dict[str, Any]]], limit: int = 12) -> List[Dict[str, Any]]:
-    """Merge multiple RSS result sets, deduplicating by title and keeping freshest first."""
+def _merge_dedup(groups: List[List[Dict[str, Any]]], limit: int = 8) -> List[Dict[str, Any]]:
+    """Merge multiple RSS result sets, deduplicating by title and keeping high-signal freshest first."""
     merged: List[Dict[str, Any]] = []
     seen = set()
     for group in groups:
@@ -105,35 +155,46 @@ def _merge_dedup(groups: List[List[Dict[str, Any]]], limit: int = 12) -> List[Di
                 continue
             seen.add(key)
             merged.append(item)
-    merged.sort(key=lambda a: a.get("pub_iso", ""), reverse=True)
+    merged.sort(
+        key=lambda a: (
+            a.get("source", "").strip().lower() not in LOW_SIGNAL_SOURCES,
+            _is_trusted_source(a.get("source", "")),
+            a.get("pub_iso", ""),
+        ),
+        reverse=True,
+    )
     return merged[:limit]
 
 
 def get_curated_raw_news() -> Dict[str, List[Dict[str, Any]]]:
     """
-    Fetch fresh (<= 7-10 day) Thai and Global financial news.
-    Uses focused sub-queries with `when:7d` because overly long OR chains break Thai Google News RSS.
+    Fetch fresh (<= 7-10 day) Thai and Global financial news (8 TH + 8 Global = 16 high-signal items).
+    Uses focused sub-queries with `when:7d` and polite spacing to prevent HTTP 429 rate limits.
     """
     # 1. Thai Market, Policy & Regulators (split into concise queries so `when:7d` returns fresh results)
-    thai_equities = fetch_rss_feed("หุ้นไทย when:7d", lang="th", region="TH", limit=8)
-    thai_policy = fetch_rss_feed("SET Index OR ธปท OR ก.ล.ต. OR กนง. when:7d", lang="th", region="TH", limit=8)
-    thai_macro = fetch_rss_feed("เศรษฐกิจไทย OR เงินบาท OR สภาพัฒน์ when:7d", lang="th", region="TH", limit=6)
-    thai_articles = _merge_dedup([thai_equities, thai_policy, thai_macro], limit=12)
+    thai_equities = fetch_rss_feed("หุ้นไทย when:7d", lang="th", region="TH", limit=6)
+    time.sleep(RSS_REQUEST_DELAY_SEC)
+    thai_policy = fetch_rss_feed("SET Index OR ธปท OR ก.ล.ต. OR กนง. when:7d", lang="th", region="TH", limit=6)
+    time.sleep(RSS_REQUEST_DELAY_SEC)
+    thai_macro = fetch_rss_feed("เศรษฐกิจไทย OR เงินบาท OR สภาพัฒน์ when:7d", lang="th", region="TH", limit=5)
+    thai_articles = _merge_dedup([thai_equities, thai_policy, thai_macro], limit=8)
 
     # 2. Global Economy & Commodities (Wall Street, Fed, Treasury, Oil, Gold)
+    time.sleep(RSS_REQUEST_DELAY_SEC)
     global_macro = fetch_rss_feed(
         "Federal Reserve OR Wall Street OR Treasury Yield OR Inflation when:7d",
         lang="en-US",
         region="US",
-        limit=8,
+        limit=6,
     )
+    time.sleep(RSS_REQUEST_DELAY_SEC)
     global_commodities = fetch_rss_feed(
         "Crude Oil OR Gold Price OR US Dollar when:7d",
         lang="en-US",
         region="US",
-        limit=6,
+        limit=5,
     )
-    global_articles = _merge_dedup([global_macro, global_commodities], limit=12)
+    global_articles = _merge_dedup([global_macro, global_commodities], limit=8)
 
     return {
         "thai_articles": thai_articles,

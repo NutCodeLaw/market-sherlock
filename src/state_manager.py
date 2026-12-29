@@ -54,19 +54,26 @@ def append_weekly_topics(week_id: str, date_str: str, topics: List[Dict[str, Any
     save_history(history)
 
 def get_recent_history_context(days: int = 14) -> str:
-    """Format past weekly topics to maintain analytical continuity."""
+    """Format the last 3 weekly topics on compact single lines to maintain continuity with minimal tokens."""
     history = load_history()
     if not history:
         return "ไม่มีประวัติการรายงานรายสัปดาห์ก่อนหน้า (รายงานสัปดาห์แรก)"
 
     entries = []
-    for entry in history[-4:]:
-        w_id = entry.get("week_id", "")
-        d_str = entry.get("date", "")
+    for entry in history[-3:]:
+        w_id = str(entry.get("week_id", "")).strip()
+        d_str = str(entry.get("date", "")).strip()
         topic_list = entry.get("topics", [])
         if not topic_list:
             continue
-        items_summary = [f"- {t.get('title', '')}" for t in topic_list if isinstance(t, dict)]
-        entries.append(f"สัปดาห์ {w_id} ({d_str}):\n" + "\n".join(items_summary))
-        
-    return "\n\n".join(entries) if entries else "ไม่มีประวัติการรายงานในช่วง 14 วันที่ผ่านมา"
+        titles = [
+            str(t.get("title", "")).strip()
+            for t in topic_list
+            if isinstance(t, dict) and str(t.get("title", "")).strip()
+        ]
+        if not titles:
+            continue
+        prefix = f"{w_id} ({d_str})" if w_id else d_str
+        entries.append(f"{prefix}: {' | '.join(titles)}")
+
+    return "\n".join(entries) if entries else "ไม่มีประวัติการรายงานในช่วง 14 วันที่ผ่านมา"

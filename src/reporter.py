@@ -8,6 +8,15 @@ from pathlib import Path
 from src.config import LATEST_MD_PATH, README_MD_PATH, ARCHIVES_DIR, INDEX_HTML_PATH, ROOT_INDEX_HTML_PATH
 from src.utils import get_now_bangkok, format_thai_date, get_iso_date
 
+def _safe_threat_stars(val: Any) -> str:
+    """Clamp threat_level to 1..5 and render star icons safely."""
+    try:
+        level = max(1, min(5, int(float(val))))
+    except (TypeError, ValueError):
+        level = 4
+    return "⭐" * level
+
+
 def generate_markdown_report(data: Dict[str, Any]) -> str:
     """Generate clean, emoji-rich Markdown format according to user specifications."""
     now = get_now_bangkok()
@@ -30,7 +39,7 @@ def generate_markdown_report(data: Dict[str, Any]) -> str:
     ]
     
     for idx, story in enumerate(data.get("main_stories", []), 1):
-        threat = "⭐" * int(story.get("threat_level", 4))
+        threat = _safe_threat_stars(story.get("threat_level", 4))
         lines.append(f"### {idx}. {story.get('title', 'ข่าวสำคัญ')} {threat}")
         lines.append(f"> **⚡ TL;DR:** {story.get('tldr', story.get('summary', ''))}\n")
         lines.append(f"{story.get('summary', '')}\n")
@@ -153,7 +162,7 @@ def build_prerendered_html(data: Dict[str, Any], raw_markdown: str) -> str:
     # 3. Bento Grid Crime Files (with TL;DR toggle)
     bento_cards_html = []
     for idx, story in enumerate(data.get("main_stories", []), 1):
-        threat_stars = "⭐" * int(story.get("threat_level", 4))
+        threat_stars = _safe_threat_stars(story.get("threat_level", 4))
         title = html.escape(str(story.get("title", "")))
         tldr = html.escape(str(story.get("tldr", story.get("summary", ""))))
         summary = html.escape(str(story.get("summary", "")))
@@ -1799,7 +1808,7 @@ def save_all_reports(payload: Dict[str, Any], raw_markdown: str) -> None:
 
 [![Weekly Dispatch](https://github.com/NutCodeLaw/market-sherlock/actions/workflows/daily_dispatch.yml/badge.svg)](https://github.com/NutCodeLaw/market-sherlock/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Powered By: Gemini 3.5 Flash-Lite](https://img.shields.io/badge/AI-Gemini%203.5%20Flash--Lite-blue)](https://ai.google.dev/)
+[![Powered By: Gemini 4 Hydrogen](https://img.shields.io/badge/AI-Gemini%204%20Hydrogen-blue)](https://ai.google.dev/)
 [![Live Terminal Reader](https://img.shields.io/badge/Web%20Cockpit-GitHub%20Pages-success)](https://nutcodelaw.github.io/market-sherlock/)
 
 ---
