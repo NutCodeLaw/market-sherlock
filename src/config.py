@@ -23,11 +23,11 @@ load_dotenv(ROOT_DIR / ".env")
 # API Keys
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 
-# AI Models (Cost-optimized primary + active non-deprecated GA fallbacks)
+# AI Models (Gemini 4 Hydrogen primary + active fallbacks; legacy 3.6-flash removed)
 GEMINI_MODELS = [
-    "gemini-3.5-flash-lite",
+    "gemini-4-hydrogen",
     "gemini-3.8-flash",
-    "gemini-3.6-flash",
+    "gemini-3.5-flash-lite",
     "gemini-flash-latest"
 ]
 

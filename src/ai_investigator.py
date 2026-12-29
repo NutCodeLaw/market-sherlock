@@ -6,7 +6,6 @@ import json
 import re
 from typing import Dict, Any, List
 from google import genai
-from google.genai import types
 from src.config import GEMINI_MODELS, TRUSTED_SOURCES
 from src.utils import get_now_bangkok, format_thai_date
 
@@ -159,32 +158,31 @@ def run_investigation(
     last_error = None
     for model_name in GEMINI_MODELS:
         try:
-            print(f"[AIInvestigator] Querying Gemini model: {model_name}...")
-            cfg_kwargs: Dict[str, Any] = {
-                "response_mime_type": "application/json",
-                "temperature": 0.4,
-            }
+            print(f"[AIInvestigator] Querying Gemini model: {model_name} (Interactions API)...")
+            gen_cfg: Dict[str, Any] = {"temperature": 0.4}
             if "lite" not in model_name:
-                cfg_kwargs["thinking_config"] = types.ThinkingConfig(thinking_level="LOW")
+                gen_cfg["thinking_level"] = "low"
             try:
-                response = client.models.generate_content(
+                interaction = client.interactions.create(
                     model=model_name,
-                    contents=prompt,
-                    config=types.GenerateContentConfig(**cfg_kwargs),
+                    input=prompt,
+                    generation_config=gen_cfg,
+                    response_format={"type": "text", "mime_type": "application/json"},
                 )
             except Exception:
-                response = client.models.generate_content(
+                interaction = client.interactions.create(
                     model=model_name,
-                    contents=prompt,
+                    input=prompt,
+                    response_format={"type": "text", "mime_type": "application/json"},
                 )
-            um = getattr(response, "usage_metadata", None)
-            if um:
+            usage = getattr(interaction, "usage", None)
+            if usage:
                 print(
-                    f"[AIInvestigator] Tokens -> prompt={getattr(um, 'prompt_token_count', 0)} "
-                    f"out={getattr(um, 'candidates_token_count', 0)} "
-                    f"think={getattr(um, 'thoughts_token_count', 0) or 0}"
+                    f"[AIInvestigator] Tokens -> in={getattr(usage, 'total_input_tokens', 0)} "
+                    f"out={getattr(usage, 'total_output_tokens', 0)} "
+                    f"think={getattr(usage, 'total_thought_tokens', 0) or 0}"
                 )
-            raw_text = response.text
+            raw_text = interaction.output_text or ""
             parsed_data = extract_json_from_response(raw_text)
             stories = parsed_data.get("main_stories")
             if not isinstance(stories, list) or len(stories) == 0:
